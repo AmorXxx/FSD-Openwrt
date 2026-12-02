@@ -62,4 +62,46 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(rows[1]['body'],b'');self.assertEqual(rows[1]['state'],'partial')
         self.assertEqual(rows[1]['details']['body_omitted'],'parser_body_limit')
 
+class DNSTests(unittest.TestCase):
+    def dns(self,response='False',rcode=0,name='demo.example.test',kind=1,answer=''):
+        return '<proto name="dns">'+field('dns.id','0x1234')+field('dns.flags.response',response)+field('dns.flags.rcode',rcode)+field('dns.qry.name',name)+field('dns.qry.type',kind)+(field('dns.a',answer) if answer else '')+'</proto>'
+
+    def udp(self,ts,extra='',reverse=False):
+        text=packet(ts,extra,src='192.0.2.20' if reverse else '192.0.2.10',dst='192.0.2.10' if reverse else '192.0.2.20',port='53' if reverse else '50000',dest='50000' if reverse else '53')
+        return text.replace('name="tcp"','name="udp"').replace('tcp.','udp.')
+
+    def test_udp_query_and_response(self):
+        rows=run(self.udp('1',self.dns()),self.udp('2',self.dns('True',answer='203.0.113.5'),True))
+        self.assertEqual(len(rows),1)
+        r=rows[0]
+        self.assertEqual((r['protocol'],r['domain_source'],r['state']),('DNS/UDP','DNS','dns_observed'))
+        self.assertEqual(r['domain'],'demo.example.test')
+        self.assertIn('A · NOERROR · 203.0.113.5',r['path'])
+        self.assertEqual(len(r['details']['dns_messages']),2)
+
+    def test_tcp_refused_and_nxdomain(self):
+        for code,label in [(5,'REFUSED'),(3,'NXDOMAIN')]:
+            r=run(packet('1',self.dns('1',code,kind=28),port='53',dest='50000'))[0]
+            self.assertEqual(r['protocol'],'DNS/TCP')
+            self.assertIn('AAAA · '+label,r['path'])
+            self.assertTrue(r['details']['capture_started_midstream'])
+
+    def test_query_only_and_unrecognized_port53(self):
+        r=run(self.udp('1',self.dns()))[0]
+        self.assertIn('此包无响应',r['path'])
+        self.assertNotIn('dns_responses',r['details'])
+        self.assertEqual(run(self.udp('1'))[0]['state'],'encrypted_or_unknown')
+
+    def test_multiple_names_bounded_history(self):
+        r=run(*[self.udp(str(i+1),self.dns(name=f'n{i}.example.test')) for i in range(70)])[0]
+        self.assertEqual(len(r['details']['dns_messages']),64)
+        self.assertEqual(r['details']['dns_messages_omitted'],6)
+        self.assertEqual(len(r['details']['dns_names']),32)
+        self.assertEqual(r['details']['dns_queries'],70)
+
+    def test_boolean_response_populates_client_scoped_dns_cache(self):
+        rows=run(self.udp('1',self.dns('True',answer='203.0.113.5')+field('dns.resp.ttl','60'),True),packet('2',stream='1',dst='203.0.113.5'))
+        self.assertEqual(rows[1]['domain_source'],'DNS_association')
+        self.assertEqual(rows[1]['domain'],'demo.example.test')
+
 if __name__=='__main__': unittest.main()

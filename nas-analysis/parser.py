@@ -60,7 +60,7 @@ class Parser:
         if not src or not dst: return
         epoch=Decimal(timestamp)
         # DNS answers are only correlated for the requesting client, within TTL.
-        if one(p,'dns.flags.response')=='1':
+        if number(p,'dns.flags.response',-1)==1:
             name=one(p,'dns.qry.name')
             ttl=min([int(x) for x in values(p,'dns.resp.ttl') if x.isdigit()] or [0])
             for address in values(p,'dns.a')+values(p,'dns.aaaa'):
@@ -86,10 +86,8 @@ class Parser:
         up=src==c['source_ip'] and sport==c['source_port']
         d['up_bytes' if up else 'down_bytes']+=number(p,'frame.len')
         d['packets']+=1
-        if values(p,'dns.qry.name'):
-            d.setdefault('dns_names',[])
-            d['dns_names']=list(dict.fromkeys(d['dns_names']+values(p,'dns.qry.name')))[:32]
-            d['dns_last_rcode']=one(p,'dns.flags.rcode')
+        for proto in p.findall('proto'):
+            if proto.get('name')=='dns': self.dns_message(proto,c,timestamp)
         if one(p,'icmp.type'): d['icmp_type']=one(p,'icmp.type')
         if one(p,'icmpv6.type'): d['icmpv6_type']=one(p,'icmpv6.type')
         if one(p,'quic.version'): d['quic_version']=one(p,'quic.version')
@@ -112,6 +110,33 @@ class Parser:
                 # One HTTP/2 protocol element can contain several independent frames.
                 frames=[n for n in proto if n.get('name')=='http2.stream'] or [proto]
                 for frame in frames: self.http2(frame,c,p,src,sport,dst,dport,timestamp)
+
+    def dns_message(self,n,c,timestamp):
+        names=values(n,'dns.qry.name')
+        if not names: return  # Port 53 alone is not evidence of DNS.
+        d=c['details']
+        c['protocol']='DNS/'+('TCP' if c['protocol'].endswith('TCP') else 'UDP')
+        c['domain_source']='DNS'
+        c['state']='dns_observed'
+        d['dns_names']=list(dict.fromkeys(d.get('dns_names',[])+names))[:32]
+        c['domain']=names[0]
+        types={1:'A',28:'AAAA',5:'CNAME',15:'MX',16:'TXT',2:'NS',6:'SOA',12:'PTR',33:'SRV',65:'HTTPS',64:'SVCB'}
+        qtypes=[types.get(int(t),t) if t.isdigit() else t for t in values(n,'dns.qry.type')]
+        response=number(n,'dns.flags.response',-1)==1
+        rcode=number(n,'dns.flags.rcode',-1) if response else None
+        answers=values(n,'dns.a')+values(n,'dns.aaaa')+values(n,'dns.cname')
+        message={'time_epoch':timestamp,'id':one(n,'dns.id'),'response':response,
+            'names':names[:32],'types':qtypes[:32],'rcode':rcode,'answers':answers[:32],
+            'truncated':number(n,'dns.flags.truncated')==1}
+        messages=d.setdefault('dns_messages',[])
+        if len(messages)<64: messages.append(message)
+        else: d['dns_messages_omitted']=d.get('dns_messages_omitted',0)+1
+        d['dns_queries' if not response else 'dns_responses']=d.get('dns_queries' if not response else 'dns_responses',0)+1
+        c['method']='DNS'
+        # Summary is explicitly the last observed DNS message, not an assumed pair.
+        result=({0:'NOERROR',1:'FORMERR',2:'SERVFAIL',3:'NXDOMAIN',4:'NOTIMP',5:'REFUSED'}.get(rcode,'RCODE '+str(rcode)) if response else '查询（此包无响应）')
+        c['path']=' / '.join(qtypes[:4])+' · '+result+(' · '+', '.join(answers[:4]) if answers else '')
+        if message['truncated']: c['path']+=' · TC 截断'
 
     def request(self,c,src,sport,dst,dport,timestamp,method,path,domain,protocol,tag):
         self.request_count+=1
@@ -178,7 +203,7 @@ class Parser:
         for c in self.connections.values():
             h1,h2=c.pop('_h1'),c.pop('_h2')
             bad=c['details']['truncated_packets'] or c['details']['tcp_gaps']
-            if not c['details']['syn_seen'] and c['protocol']=='TCP': c['details']['capture_started_midstream']=True
+            if not c['details']['syn_seen'] and c['protocol'] in ('TCP','DNS/TCP'): c['details']['capture_started_midstream']=True
             self.emit(c)
             for r in list(h1.values())+list(h2.values()):
                 if bad:

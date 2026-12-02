@@ -66,3 +66,11 @@ docker compose -f compose.yaml -f ../nas-analysis/compose.analysis.yaml up -d --
 `tests/test_integration.py` 仅用于空的一次性 MySQL 数据库，覆盖入库、重复上传、重解析去重、鉴权、正文下载、失败回滚、晚到密钥和缺失文件。测试 PCAP、测试密钥不进入源码仓库。
 
 解析参数依据 [TShark 文档](https://www.wireshark.org/docs/man-pages/tshark.html) 与 [Wireshark TLS 密钥日志说明](https://wiki.wireshark.org/TLS/)。
+
+### DNS 识别
+
+普通 UDP/TCP DNS 报文按实际协议字段识别，查询列表显示 `pcap / dns`、查询域名、类型及最后一条报文的响应摘要（如 NOERROR、NXDOMAIN、REFUSED 和 A/AAAA/CNAME 结果），状态为“已识别 DNS”。只有端口 53 而无 DNS 协议字段的流量仍保留为未识别。
+
+记录仍按传输连接归集，不把多次查询冒充单个事务；列表域名和摘要取最后观察到的 DNS 报文。详情保留最多 64 条报文及 32 个去重名称，超出显示省略数量。仅看到查询时显示“此包无响应”，不据此断言服务端超时；响应 TC 标志单独注明。DNS 是明文协议，不依赖 TLS 密钥。识别到 DNS 不代表抓包完整。
+
+解析器升级会在下次扫描重新解析仍保留的 PCAP，原有数据库表无需迁移；原始文件已删除时无法补回历史解析信息。

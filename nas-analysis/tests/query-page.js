@@ -14,6 +14,8 @@ const ctx={document:{getElementById:id=>elements[id],createElement:element},URLS
  assert(elements.rows.children[0].children[3].textContent.includes('<img'));
  await elements.rows.children[0].children[5].children[0].onclick();await new Promise(r=>setTimeout(r,0));
  assert(elements['detail-data'].textContent.includes('<script>'));
+ response.rows=[{id:2,origin:'pcap',kind:'dns',time_epoch:2,domain:'example.test',domain_source:'DNS',method:'DNS',path:'AAAA · NXDOMAIN',state:'dns_observed'}];await vm.runInNewContext('refresh()',ctx);
+ assert.equal(elements.rows.children[0].children[1].textContent,'pcap / dns');assert.equal(elements.rows.children[0].children[5].children[0].textContent,'已识别 DNS');assert(elements.rows.children[0].children[4].textContent.includes('NXDOMAIN'));
  await elements.logout.onclick();assert.equal(elements.main.hidden,true);assert.equal(elements.rows.children.length,0);assert.equal(elements['detail-data'].textContent,'');
  console.log('PASS: query authentication, safe untrusted text rendering, details and logout clearing');
 })().catch(e=>{console.error(e);process.exit(1)});

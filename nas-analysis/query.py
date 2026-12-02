@@ -35,7 +35,7 @@ def timeline(db,q):
     limit=min(100,max(1,int(q.get('limit','50'))));offset=min(100000,max(0,int(q.get('offset','0'))))
     # Legacy device-local timestamps have no timezone; label that uncertainty explicitly.
     legacy_offset=int(os.getenv('LEGACY_UTC_OFFSET_SECONDS','28800'))
-    union='''SELECT id, 'pcap' AS origin, kind, device_id, time_epoch, source_ip,source_port,
+    union='''SELECT id, 'pcap' AS origin, CASE WHEN protocol IN ('DNS/UDP','DNS/TCP') THEN 'dns' ELSE kind END AS kind, device_id, time_epoch, source_ip,source_port,
        destination_ip,destination_port,domain,domain_source,protocol,state,method,path
        FROM fsd_traffic_records WHERE superseded=FALSE
        UNION ALL

@@ -86,7 +86,7 @@ def cycle(store):
     checkpoint=STATE/('checkpoint-'+SERIES+'.json')
     try: previous=json.loads(checkpoint.read_text())
     except (OSError,ValueError): previous={}
-    if previous.get('fingerprint')==stamp: return
+    if previous.get('parser_revision')=='dns-1' and previous.get('fingerprint')==stamp: return
     if (set(previous.get('files',[]))-set(str(p) for p in pcaps) or set(previous.get('keys',[]))-set(str(p) for p in keys)):
         store.status('error',{'error':'retained_capture_removed','message':'恢复原始文件，或为已结束的采集批次设置新的 ANALYSIS_SERIES；旧数据库记录保留'})
         return
@@ -104,7 +104,7 @@ def cycle(store):
         store.status('ready',{**result,'finished_at':time.time(),'note':'不可解密连接仍已记录；晚到密钥会触发重新解析'})
         checkpoint.parent.mkdir(parents=True,exist_ok=True)
         temporary=checkpoint.with_suffix('.tmp')
-        temporary.write_text(json.dumps({'fingerprint':stamp,'files':[str(p) for p in pcaps],'keys':[str(p) for p in keys]}));temporary.replace(checkpoint)
+        temporary.write_text(json.dumps({'parser_revision':'dns-1','fingerprint':stamp,'files':[str(p) for p in pcaps],'keys':[str(p) for p in keys]}));temporary.replace(checkpoint)
     except Exception as exc:
         store.connection.rollback()
         store.status('error',{'error':str(exc) if isinstance(exc,ValueError) else type(exc).__name__,

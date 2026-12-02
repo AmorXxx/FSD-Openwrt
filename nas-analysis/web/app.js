@@ -1,7 +1,7 @@
 'use strict';
 let setup=false,offset=0,selection=null,loading=false,session=0;
 const $=id=>document.getElementById(id);
-const labels={complete:'解析完整',partial:'部分解析',encrypted_or_unknown:'加密或未识别',application_observed:'已识别应用层',TLS_HANDSHAKE_FAILED:'TLS 握手失败',REQUEST_INCOMPLETE:'请求读取不完整',REQUEST_RECEIVED:'FSD 已读取请求'};
+const labels={dns_observed:'已识别 DNS',complete:'解析完整',partial:'部分解析',encrypted_or_unknown:'加密或未识别',application_observed:'已识别应用层',TLS_HANDSHAKE_FAILED:'TLS 握手失败',REQUEST_INCOMPLETE:'请求读取不完整',REQUEST_RECEIVED:'FSD 已读取请求'};
 async function api(path,binary=false){const response=await fetch(path,{credentials:'same-origin',cache:'no-store'});if(!response.ok){if(response.status===401)clearSession();throw Error((await response.json()).error||'查询失败');}return binary?response.blob():response.json();}
 function clearSession(){session++;$('account').hidden=true;$('password-form').hidden=true;selection=null;$('token').value='';$('main').hidden=true;$('login').hidden=false;$('rows').replaceChildren();$('detail-data').textContent='';}
 function cell(row,text){const td=document.createElement('td');td.textContent=text??'—';row.append(td);return td;}

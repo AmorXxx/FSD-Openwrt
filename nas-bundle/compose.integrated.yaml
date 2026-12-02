@@ -1,0 +1,47 @@
+# From nas-mysql: docker compose -f compose.yaml -f ../nas-bundle/compose.integrated.yaml up -d
+# Reuses receiver's service key so MySQL and its volume remain unchanged.
+services:
+  receiver:
+    build:
+      context: ..
+      dockerfile: nas-bundle/Dockerfile
+    image: fsd-nas:local
+    container_name: fsd-nas
+    user: "${ANALYSIS_UID:-1000}:${ANALYSIS_GID:-1000}"
+    command: [python, /app/supervisor.py]
+    stop_grace_period: 25s
+    environment:
+      RECEIVER_PORT: '18080'
+      QUERY_PORT: '18081'
+      DEVICE_ID: "${DEVICE_ID:-mu300}"
+      ANALYSIS_SERIES: "${ANALYSIS_SERIES:-default}"
+      SCAN_INTERVAL_SECONDS: '60'
+      MAX_INPUT_BYTES: '4294967296'
+      PARSE_TIMEOUT_SECONDS: '1800'
+      LEGACY_UTC_OFFSET_SECONDS: '28800'
+    volumes:
+      - ${PCAP_DIR:?Set PCAP_DIR in .env}:/input/captures:ro
+      - ${KEYLOG_DIR:?Set KEYLOG_DIR in .env}:/input/tls-keylogs:ro
+      - ${ANALYSIS_STATE_DIR:?Set analysis state directory}:/state
+      - ${QUERY_AUTH_DIR:-./query-auth}:/auth
+    tmpfs:
+      - /run/fsd:uid=${ANALYSIS_UID:-1000},gid=${ANALYSIS_GID:-1000},mode=0700,size=1m
+      - /tmp:mode=1777,size=16m
+    secrets:
+      - mysql_analysis_password
+      - mysql_query_password
+      - query_token
+    mem_limit: 3g
+    healthcheck:
+      test: [CMD, python, /app/healthcheck.py]
+      interval: 20s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+secrets:
+  mysql_analysis_password:
+    file: ./secrets/mysql_analysis_password.txt
+  mysql_query_password:
+    file: ./secrets/mysql_query_password.txt
+  query_token:
+    file: ./secrets/query_token.txt
