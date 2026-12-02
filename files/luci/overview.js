@@ -3,7 +3,7 @@
 'require rpc';
 'require ui';
 'require poll';
-'require view.fsd.config-editor-v14 as configEditor';
+'require view.fsd.config-editor-v15 as configEditor';
 
 // Keep device-local wall time; hide the offset without converting to browser time.
 function deviceTime(value) {
@@ -210,8 +210,7 @@ return view.extend({
 		}
 
 		var canWrite = L.hasViewPermission();
-		var secure = window.location.protocol === 'https:';
-		var canEdit = canWrite && secure;
+		var canEdit = canWrite;
 		var statusLine = E('p', { 'role': 'status' });
 		var result = E('p', { 'role': 'status' });
 		var editor = E('textarea', {
@@ -334,7 +333,7 @@ return view.extend({
 			button(_('验证 YAML'), async function() {
 				await validate(yamlToCheck());
 				message(_('YAML 验证通过，尚未应用'));
-			}, !secure),
+			}, !canEdit),
             button(_('保存 YAML 文件'), function() {
                 return runConfigAction(async function() {
                     requireCleanForm();

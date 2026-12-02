@@ -16,7 +16,7 @@ import (
 )
 
 func testUploader() *eventUploader {
-	return &eventUploader{limit: eventQueueLimit, wake: make(chan struct{}, 1), cfg: uploadSettings{DeviceID: "mu300"}}
+	return &eventUploader{limit: eventQueueLimit, wake: make(chan struct{}, 1), cfg: uploadSettings{DeviceID: "mu300", IncludeRequestBody: true}}
 }
 func TestEventRequestStatesAndRawBody(t *testing.T) {
 	u := testUploader()
@@ -177,5 +177,29 @@ func TestEventWorkerReleasesMemoryOnAck(t *testing.T) {
 	defer u.mu.Unlock()
 	if u.saved != 1 || u.used != 0 || u.inflight || len(u.queue) != 0 {
 		t.Fatal("ack did not release queue")
+	}
+}
+
+func TestHybridMetadataWithoutBody(t *testing.T) {
+	u := testUploader()
+	u.cfg.IncludeRequestBody = false
+	u.limit = eventMetadataBudget + 1
+	r := httptest.NewRequest("POST", "https://example.com/test", strings.NewReader(strings.Repeat("a", 100000)))
+	r = r.WithContext(context.WithValue(r.Context(), requestActionKey{}, "reset_http2"))
+	u.record(r)
+	if len(u.queue) != 1 {
+		t.Fatal("metadata must fit despite a large request body")
+	}
+	e := u.queue[0]
+	if len(e.chunks) != 0 || e.BodyStored || e.BodyBytes != 100000 || e.Action != "reset_http2" || e.EventUnixMS == 0 || e.Success != "REQUEST_RECEIVED" {
+		t.Fatalf("bad metadata: %+v", e)
+	}
+	u = testUploader()
+	u.cfg.IncludeRequestBody = false
+	r = httptest.NewRequest("POST", "https://example.com/test", nil)
+	r.Body = io.NopCloser(io.MultiReader(strings.NewReader("partial"), brokenBody{}))
+	u.record(r)
+	if u.queue[0].Success != "REQUEST_INCOMPLETE" || u.queue[0].BodyBytes != 7 || len(u.queue[0].chunks) != 0 {
+		t.Fatal("incomplete metadata lost")
 	}
 }

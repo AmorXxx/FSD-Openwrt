@@ -31,6 +31,7 @@ type dnsRecord struct {
 }
 
 type siteConfig struct {
+	Passthrough       *passConfig   `yaml:"tls_passthrough,omitempty" json:"tls_passthrough,omitempty"`
 	RequestClientCert bool          `yaml:"request_client_cert,omitempty" json:"request_client_cert"`
 	Routes            []customRoute `yaml:"h2_routes" json:"h2_routes"`
 	Domain            string        `yaml:"domain" json:"domain"`
@@ -216,6 +217,11 @@ func (cfg *config) validate() error {
 		}
 	}
 	for i := range cfg.Sites {
+		if p := cfg.Sites[i].Passthrough; p != nil {
+			if err := p.validate(); err != nil {
+				return fmt.Errorf("HTTPS 站点 %s: %w", cfg.Sites[i].Domain, err)
+			}
+		}
 		cfg.Sites[i].Routes = append([]customRoute{}, cfg.Sites[i].Routes...)
 		if err := validateSiteRoutes(cfg.Sites[i].Routes); err != nil {
 			return fmt.Errorf("HTTPS 站点 %s: %w", cfg.Sites[i].Domain, err)

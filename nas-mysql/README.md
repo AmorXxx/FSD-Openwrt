@@ -9,7 +9,7 @@ FSD 使用 HTTPS 上传事件，数据库不开放公网。MySQL 和接收服务
 ```sh
 cd /volume1/docker/fsd-mysql
 sudo sh set-root-password.sh
-sudo sh prepare.sh fsd-db.example.com 192.168.1.3
+sudo sh prepare.sh fsd-db.example.com 192.0.2.30
 sudo docker compose up -d --build
 sudo docker compose ps
 sudo docker compose logs --tail=80 mysql receiver
@@ -114,7 +114,7 @@ initdb 脚本仅在空数据目录首次执行。如果已部署过旧版权限�
 
 仅允许 `192.168.1.0/24` 来源使用网络 root 账号，不强制 SSL，可选择开启或关闭；不开放任意来源 root。接收服务账号仍仅 INSERT。局域网电脑客户端设置：
 
-- 主机：NAS 局域网 IP，例如 `192.168.1.3`。
+- 主机：NAS 局域网 IP，例如 `192.0.2.30`。
 - 端口：`13306`。
 - 用户：`root`。
 - 密码：你在 set-root-password.sh 中输入的密码。
@@ -122,7 +122,7 @@ initdb 脚本仅在空数据目录首次执行。如果已部署过旧版权限�
 - SSL：可关闭。如选择启用并验证证书，CA 文件使用 `client/mysql-ca.crt`。
 
 ```sh
-mysql -h 192.168.1.3 -P 13306 -u root -p \
+mysql -h 192.0.2.30 -P 13306 -u root -p \
   --ssl-mode=DISABLED --get-server-public-key fsd_logs
 ```
 
@@ -137,7 +137,7 @@ cd /volume1/docker/fsd-mysql
 sudo docker compose stop
 # 此时上传覆盖新版部署文件
 sudo sh set-root-password.sh
-sudo sh prepare.sh fsd-db.example.com 192.168.1.3
+sudo sh prepare.sh fsd-db.example.com 192.0.2.30
 sudo docker compose up -d --build --force-recreate
 sudo docker compose ps
 ```
@@ -163,3 +163,8 @@ sudo docker compose up -d --force-recreate mysql receiver
 ```
 
 脚本只调整局域网 root 的 TLS 要求及全局安全传输开关，不更改账号密码或数据；新版 Compose 保证重启后保持该行为。接收服务账号的 REQUIRE SSL 不变，上传入口仍是 HTTPS。局域网客户端可关闭 SSL；若提示 Public Key Retrieval is not allowed，在可信局域网连接配置中开启公钥获取，命令行对应 --get-server-public-key。
+
+
+## 混合记录升级
+
+新版 receiver 同时写入事件主表与 fsd_event_details。新数据库初始化会创建两表；已有数据库须先执行 [NAS 分析增量迁移](../nas-analysis/README.md)，再更新接收服务。不要删除数据卷或重置密码。FSD 默认只上传轻量元数据，完整正文上传可单独开启；NAS 的 PCAP/TLS 解析与只读查询部署也见该说明。

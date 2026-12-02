@@ -73,8 +73,8 @@ func TestDNSAndSiteSharedPriority(t *testing.T) {
 func TestExactSiteOverridesWildcardBlockOnDNSWire(t *testing.T) {
 	app := scopeTestApp(t)
 	cfg := app.current.Load().config
-	cfg.Sites = []siteConfig{{Domain: "api.region.example.test"}}
-	cfg.setDNSRules([]dnsRule{{Name: "*.example.test", Action: "block"}})
+	cfg.Sites = []siteConfig{{Domain: "api-prd.vn.cloud.tesla.cn"}}
+	cfg.setDNSRules([]dnsRule{{Name: "*.tesla.cn", Action: "block"}})
 	app.current.Store(app.runtimeSettings(cfg, &tls.Certificate{}))
 	for _, network := range []string{"udp", "tcp"} {
 		for _, qtype := range []uint16{dns.TypeA, dns.TypeAAAA} {
@@ -84,7 +84,7 @@ func TestExactSiteOverridesWildcardBlockOnDNSWire(t *testing.T) {
 			}
 			w := &scopeDNSWriter{remote: addr}
 			q := new(dns.Msg)
-			q.SetQuestion("api.region.example.test.", qtype)
+			q.SetQuestion("api-prd.vn.cloud.tesla.cn.", qtype)
 			app.serveDNS(w, q)
 			if w.reply.Rcode != dns.RcodeSuccess {
 				t.Fatal("site blocked", w.reply)

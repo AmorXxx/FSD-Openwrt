@@ -12,5 +12,10 @@ const load = source.match(/load: function\(\) \{([\s\S]*?)\n\t\},\n\n\trender:/)
    else assert.equal(result.length,4);
   }
  }
+ for(const protocol of ['http:','https:']) for(const writable of [true,false]) {
+  const declarations=source.match(/var canWrite = L.hasViewPermission\(\);([\s\S]*?)var statusLine/)[0].replace(/var statusLine$/,'');
+  const canEdit=vm.runInNewContext('(function(){'+declarations+'return canEdit;})()',{L:{hasViewPermission:()=>writable},window:{location:{protocol}}});
+  assert.equal(canEdit,writable);
+ }
  console.log('PASS: HTTP/HTTPS first install, stopped service and running service without redirects');
 })().catch(e=>{console.error(e);process.exit(1);});

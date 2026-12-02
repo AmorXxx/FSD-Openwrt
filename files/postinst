@@ -1,6 +1,17 @@
 #!/bin/sh
 set -eu
 [ -z "${IPKG_INSTROOT:-}" ] || exit 0
+# Adopt the existing capture installation without moving config, keys or queues.
+# Keep its boot preference; a fresh install starts only the disabled manager.
+if [ ! -e /etc/packet-capture/config.json ]; then
+ /etc/init.d/packet-capture enable
+ /etc/init.d/packet-capture start
+elif /etc/init.d/packet-capture running || /etc/init.d/packet-capture enabled; then
+ /etc/init.d/packet-capture restart
+fi
+# Remove only obsolete menu registration; data and cached captures are untouched.
+rm -f /usr/share/luci/menu.d/luci-app-packet-capture.json
+rm -f /usr/share/rpcd/acl.d/luci-app-packet-capture.json
 for cache in /tmp/luci-indexcache /tmp/luci-indexcache.*; do
 	[ ! -f "$cache" ] || rm -f "$cache"
 done

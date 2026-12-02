@@ -1,19 +1,19 @@
 # TLS 密钥日志的 NAS 目录
 
-这是现有 `fsd-capture-sftp` 的附加挂载，不创建第二个 SFTP 服务，不改端口或密钥。该容器的 chroot 为 `/srv/sftp`，登录后可见 `/upload`（原抓包目录）和 `/tls-keylogs`（新增目录）。
+这是现有 `mu300-capture-sftp` 的附加挂载，不创建第二个 SFTP 服务，不改端口或密钥。该容器的 chroot 为 `/srv/sftp`，登录后可见 `/upload`（原抓包目录）和 `/tls-keylogs`（新增目录）。
 
-将 `compose.keylogs.yaml` 放入 NAS 原 SFTP Compose 目录 `/volume1/docker/fsd-sftp`，执行：
+将 `compose.keylogs.yaml` 放入 NAS 原 SFTP Compose 目录 `/volume1/docker/mu300-sftp`，执行：
 
 ```sh
-cd /volume1/docker/fsd-sftp
-sudo mkdir -p /volume1/docker/fsd-sftp/tls-keylogs
-sudo chown "$(sudo docker exec fsd-capture-sftp id -u capture):$(sudo docker exec fsd-capture-sftp id -g capture)" /volume1/docker/fsd-sftp/tls-keylogs
-sudo chmod 700 /volume1/docker/fsd-sftp/tls-keylogs
-sudo SFTP_DATA_DIR=/volume1/docker/fsd-sftp docker compose -f compose.yaml -f compose.keylogs.yaml config
-sudo SFTP_DATA_DIR=/volume1/docker/fsd-sftp docker compose -f compose.yaml -f compose.keylogs.yaml up -d
+cd /volume1/docker/mu300-sftp
+sudo mkdir -p /volume1/docker/mu300-sftp/tls-keylogs
+sudo chown 1026:1100 /volume1/docker/mu300-sftp/tls-keylogs
+sudo chmod 700 /volume1/docker/mu300-sftp/tls-keylogs
+sudo docker compose -f compose.yaml -f compose.keylogs.yaml config
+sudo docker compose -f compose.yaml -f compose.keylogs.yaml up -d
 ```
 
-上述容器名、目录和 `capture` 用户均为示例，须替换为实际值；权限使用容器内上传用户的 UID/GID。此附加模板要求 Compose 服务名为 `sftp`、chroot 为 `/srv/sftp`，其他布局需对应修改。之后更新容器也须包含两个 `-f` 参数，或者将新增挂载合并进原 compose.yaml。重建容器会短暂中断上传，设备会保留未确认文件并重试。
+此 UID/GID 对应现有镜像的 `capture` 用户。若镜像已自行修改，先用 `docker exec mu300-capture-sftp id capture` 核对。之后更新容器也须包含两个 `-f` 参数，或者将新增挂载合并进原 compose.yaml。重建容器会短暂中断上传，设备会保留未确认文件并重试。
 
 FSD 在“服务 → FSD 日志记录”中提供默认关闭的 TLS 密钥记录开关。它复用设备 `/etc/packet-capture/config.json` 的主机、端口、用户，以及原有 SSH 密钥和主机指纹校验；抓包开关可以关闭，但 SFTP 客户端、包装脚本和配置必须保留。密钥文件上传到 `/tls-keylogs`，不会写入 MySQL 或 CSV。
 

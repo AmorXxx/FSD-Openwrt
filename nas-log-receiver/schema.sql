@@ -23,3 +23,12 @@ CREATE TABLE IF NOT EXISTS fsd_request_events (
     KEY result_time (success, event_time),
     KEY source_time (source_ip, event_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Additive migration: never rewrites existing request rows or their primary key.
+CREATE TABLE IF NOT EXISTS fsd_event_details (
+ event_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+ event_unix_ms BIGINT NULL,
+ body_stored BOOLEAN NOT NULL,
+ body_bytes BIGINT UNSIGNED NOT NULL,
+ destination VARCHAR(80), planned_action VARCHAR(32)
+) ENGINE=InnoDB;

@@ -16,6 +16,9 @@
           "profile_document",
           "installation",
           "logging"
+        ],
+        "packet_capture": [
+          "status"
         ]
       }
     },
@@ -29,6 +32,11 @@
           "profile_action",
           "save_logging",
           "test_logging"
+        ],
+        "packet_capture": [
+          "save",
+          "control",
+          "save_upload"
         ]
       }
     }

@@ -1,0 +1,74 @@
+# Run from nas-mysql: docker compose -f compose.yaml -f ../nas-analysis/compose.analysis.yaml ...
+services:
+  receiver:
+    environment:
+      QUERY_PORT: '18081'
+  analysis:
+    build: ../nas-analysis
+    image: fsd-nas-analysis:local
+    restart: unless-stopped
+    network_mode: host
+    user: "${ANALYSIS_UID:-1000}:${ANALYSIS_GID:-1000}"
+    environment:
+      DB_HOST: 127.0.0.1
+      DB_PORT: '13306'
+      DEVICE_ID: "${DEVICE_ID:-mu300}"
+      ANALYSIS_SERIES: "${ANALYSIS_SERIES:-default}"
+      SCAN_INTERVAL_SECONDS: '60'
+      MAX_INPUT_BYTES: '4294967296'
+      PARSE_TIMEOUT_SECONDS: '1800'
+    volumes:
+      - ${PCAP_DIR:?Set PCAP_DIR in .env}:/input/captures:ro
+      - ${KEYLOG_DIR:?Set KEYLOG_DIR in .env}:/input/tls-keylogs:ro
+      - ${ANALYSIS_STATE_DIR:?Set writable analysis state directory}:/state
+    secrets:
+      - mysql_analysis_password
+      - mysql_tls_ca
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 2g
+    pids_limit: 64
+    depends_on:
+      mysql:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: '3'}
+  query:
+    build: ../nas-analysis
+    image: fsd-nas-analysis:local
+    user: "${ANALYSIS_UID:-1000}:${ANALYSIS_GID:-1000}"
+    command: [python, query.py]
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      DB_HOST: 127.0.0.1
+      DB_PORT: '13306'
+      LISTEN_HOST: 127.0.0.1
+      LISTEN_PORT: '18081'
+      LEGACY_UTC_OFFSET_SECONDS: '28800'
+    volumes:
+      - ${QUERY_AUTH_DIR:-./query-auth}:/auth
+    secrets:
+      - mysql_query_password
+      - mysql_tls_ca
+      - query_token
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    pids_limit: 32
+    depends_on:
+      mysql:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: '3'}
+secrets:
+  mysql_analysis_password:
+    file: ./secrets/mysql_analysis_password.txt
+  mysql_query_password:
+    file: ./secrets/mysql_query_password.txt
+  query_token:
+    file: ./secrets/query_token.txt

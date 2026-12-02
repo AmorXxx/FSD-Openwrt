@@ -83,6 +83,7 @@ type editorSnapshot struct {
 }
 
 type editableSite struct {
+	Passthrough       *passConfig     `json:"tls_passthrough,omitempty"`
 	RequestClientCert bool            `json:"request_client_cert"`
 	Domain            string          `json:"domain"`
 	Certificate       string          `json:"cert"`
@@ -94,7 +95,7 @@ func snapshotForEditor(cfg config) editorSnapshot {
 	sections := editableSections(cfg)
 	sites := make([]editableSite, 0, len(cfg.Sites))
 	for _, site := range cfg.Sites {
-		out := editableSite{RequestClientCert: site.RequestClientCert, Domain: site.Domain, Certificate: site.Certificate, Key: site.Key, Routes: []editableRoute{}}
+		out := editableSite{Passthrough: site.Passthrough, RequestClientCert: site.RequestClientCert, Domain: site.Domain, Certificate: site.Certificate, Key: site.Key, Routes: []editableRoute{}}
 		for _, route := range site.Routes {
 			item := editableRoute{ResponseMode: route.ResponseMode, Path: route.Path, Fields: objectFields(route.JSON)}
 			if item.Fields == nil {
@@ -119,6 +120,7 @@ type editorUpdate struct {
 }
 
 type editorSiteUpdate struct {
+	Passthrough       *passConfig         `json:"tls_passthrough,omitempty"`
 	RequestClientCert bool                `json:"request_client_cert"`
 	Domain            string              `json:"domain"`
 	Certificate       string              `json:"cert"`
@@ -151,7 +153,7 @@ func (input editorUpdate) updatedSites(previous []siteConfig) ([]siteConfig, err
 		if err != nil {
 			return nil, fmt.Errorf("站点 %s: %w", item.Domain, err)
 		}
-		sites = append(sites, siteConfig{RequestClientCert: item.RequestClientCert, Domain: item.Domain, Certificate: item.Certificate, Key: item.Key, Routes: routes})
+		sites = append(sites, siteConfig{Passthrough: item.Passthrough, RequestClientCert: item.RequestClientCert, Domain: item.Domain, Certificate: item.Certificate, Key: item.Key, Routes: routes})
 	}
 	return sites, nil
 }

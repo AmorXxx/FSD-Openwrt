@@ -20,10 +20,15 @@ function E(tag,attrs,...kids){return new Node(tag,attrs||{},kids);}
  let cards=form.node.querySelectorAll('.fsd-site-card');assert.equal(cards.length,2);assert.equal(cards[0].querySelectorAll('.fsd-route-card').length,1);
  assert.equal(cards[0].querySelector('.fsd-site-client-cert').checked,false);
  cards[0].querySelector('.fsd-site-client-cert').checked=true;
+ cards[0].querySelector('.fsd-pass-enabled').checked=true;
+ cards[0].querySelector('.fsd-pass-window').value='1000';
+ cards[0].querySelector('.fsd-pass-paths').value='/api/*/token';
+ cards[0].querySelector('.fsd-pass-block').value='blocked.example.test';
  cards[0].querySelector('.fsd-site-domain').value='renamed.a.com';
  // The first button in the editor is Save.
  await form.node.querySelectorAll('button')[0].listeners.click();
  assert.equal(draft.h2_sites[0].request_client_cert,true);assert.equal(draft.h2_sites[1].request_client_cert,false);
+ assert.equal(draft.h2_sites[0].tls_passthrough.window_ms,1000);assert.equal(draft.h2_sites[0].tls_passthrough.enabled,true);assert.deepEqual(draft.h2_sites[0].tls_passthrough.block_sni,['blocked.example.test']);assert.equal(draft.h2_sites[1].tls_passthrough.enabled,false);
  assert(draft);assert(!Object.hasOwn(draft,'h2_routes'));assert.equal(draft.h2_sites[0].source,'b.a.com');assert.equal(draft.h2_sites[0].domain,'renamed.a.com');assert.equal(draft.h2_sites[0].h2_routes[0].source,'/c');assert.equal(draft.h2_sites[1].h2_routes[0].source,'/c');
  cards=form.node.querySelectorAll('.fsd-site-card');const route=cards[1].querySelector('.fsd-route-card');const raw=route.querySelector('.fsd-json-raw');raw.value='{"n":9007199254740995}';form.node.listeners.input({target:raw});
  await form.node.querySelectorAll('button')[0].listeners.click();assert.equal(draft.h2_sites[1].h2_routes[0].json,'{"n":9007199254740995}');assert.equal(draft.h2_sites[0].h2_routes[0].source,'/c');

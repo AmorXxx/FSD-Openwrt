@@ -9,6 +9,7 @@ done
 cat > /tmp/fsd-test/bin/ip <<'EOF'
 #!/bin/sh
 echo '    inet 192.0.2.1/24 scope global br-lan'
+echo '    inet 203.0.113.80/32 scope global br-lan'
 EOF
 cat > /tmp/fsd-test/bin/ubus <<'EOF'
 #!/bin/sh
@@ -36,6 +37,7 @@ cat > /etc/config/network <<'EOF'
 config interface 'lan'
  option device 'br-lan'
  option proto 'static'
+ option ipaddr '192.0.2.1'
 config interface 'wan'
  option proto 'mu300cell'
 EOF

@@ -1,0 +1,86 @@
+--- a/http2/server.go
++++ b/http2/server.go
+@@ -2407,11 +2407,11 @@
+ 		if didPanic {
+ 			e := recover()
+ 			sc.writeFrameFromHandler(FrameWriteRequest{
+-				write:  handlerPanicRST{rw.rws.stream.id},
++				write:  handlerPanicRST{StreamID: rw.rws.stream.id, RefuseAndClose: e == errRefuseStreamAndClose},
+ 				stream: rw.rws.stream,
+ 			})
+ 			// Same as net/http:
+-			if e != nil && e != http.ErrAbortHandler {
++			if e != nil && e != http.ErrAbortHandler && e != errRefuseStreamAndClose {
+ 				const size = 64 << 10
+ 				buf := make([]byte, size)
+ 				buf = buf[:runtime.Stack(buf, false)]
+--- a/http2/write.go
++++ b/http2/write.go
+@@ -117,14 +117,36 @@
+ // handlerPanicRST is the message sent from handler goroutines when
+ // the handler panics.
+ type handlerPanicRST struct {
+-	StreamID uint32
++	StreamID       uint32
++	RefuseAndClose bool
+ }
+ 
+ func (hp handlerPanicRST) writeFrame(ctx writeContext) error {
++	if hp.RefuseAndClose {
++		defer ctx.CloseConn()
++		if err := ctx.Framer().WriteRSTStream(hp.StreamID, ErrCodeRefusedStream); err != nil {
++			return err
++		}
++		last := uint32(0)
++		if hp.StreamID >= 2 {
++			last = hp.StreamID - 2
++		}
++		if err := ctx.Framer().WriteGoAway(last, ErrCodeNo, nil); err != nil {
++			return err
++		}
++		return ctx.Flush()
++	}
+ 	return ctx.Framer().WriteRSTStream(hp.StreamID, ErrCodeInternal)
+ }
+ 
+-func (hp handlerPanicRST) staysWithinBuffer(max int) bool { return frameHeaderLen+4 <= max }
++func (hp handlerPanicRST) staysWithinBuffer(max int) bool {
++	// Refusal flushes and closes the socket, so use the asynchronous serialized
++	// writer rather than blocking the connection's serve goroutine.
++	if hp.RefuseAndClose {
++		return false
++	}
++	return frameHeaderLen+4 <= max
++}
+ 
+ func (se StreamError) writeFrame(ctx writeContext) error {
+ 	return ctx.Framer().WriteRSTStream(se.StreamID, se.Code)
+--- a/http2/fsd_refuse.go
++++ b/http2/fsd_refuse.go
+@@ -0,0 +1,26 @@
++// Copyright 2026 FSD contributors. All rights reserved.
++// Use of this source code is governed by the BSD-style license in LICENSE.
++package http2
++
++import (
++	"errors"
++	"net/http"
++)
++
++var errRefuseStreamAndClose = errors.New("http2: refuse current stream and close connection")
++
++// RefuseStreamAndClose terminates the handler without an HTTP response. The
++// connection writer sends RST_STREAM(REFUSED_STREAM), then GOAWAY(NO_ERROR)
++// with lastStreamID=currentStreamID-2 (or zero), flushes, and closes the connection.
++// Call only before processing a retryable request or writing any response.
++// As in the ESP implementation, closing also interrupts other concurrent streams.
++func RefuseStreamAndClose(w http.ResponseWriter) {
++	rw, ok := w.(*responseWriter)
++	if !ok || rw.rws == nil {
++		panic("http2: unsupported ResponseWriter for refusal")
++	}
++	if rw.rws.wroteHeader || rw.rws.sentHeader {
++		panic("http2: cannot refuse a started response")
++	}
++	panic(errRefuseStreamAndClose)
++}

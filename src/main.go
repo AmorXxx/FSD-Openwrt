@@ -40,6 +40,7 @@ type runtimeConfig struct {
 }
 
 type application struct {
+	pass                                                   passWindows
 	keylogs                                                *tlsKeylog
 	dir, lanDevice, apSection, dnsUpstream, modemInterface string
 	lanAddr                                                netip.Addr
@@ -223,28 +224,59 @@ func (app *application) status() map[string]any {
 	}
 }
 
+// Drain unmatched requests before replying, so HTTP/2 does not cancel an
+// unfinished upload when the handler returns. Stream to discard, not memory;
+// the server's existing read deadline still bounds stalled/slow clients.
+func notFoundAfterBody(writer http.ResponseWriter, req *http.Request) {
+	if req.Body != nil {
+		if _, err := io.Copy(io.Discard, req.Body); err != nil {
+			status := http.StatusBadRequest
+			var timeout net.Error
+			if errors.As(err, &timeout) && timeout.Timeout() {
+				status = http.StatusRequestTimeout
+			}
+			http.Error(writer, http.StatusText(status), status)
+			return
+		}
+	}
+	http.NotFound(writer, req)
+}
+
 func (app *application) publicSite(writer http.ResponseWriter, req *http.Request) {
 	current := app.current.Load()
 	if current.MonitorOnly || !app.scopedClient(current.Scope, req.RemoteAddr) {
-		http.NotFound(writer, req)
+		notFoundAfterBody(writer, req)
 		return
 	}
 	siteKey := current.siteKey(escapedDomain(req.Host))
 	if siteKey == "" {
-		http.NotFound(writer, req)
+		notFoundAfterBody(writer, req)
 		return
 	}
 	var routes []customRoute
+	var selectedSite siteConfig
 	for _, site := range current.Sites {
 		if site.Domain == siteKey {
 			routes = site.Routes
+			selectedSite = site
 			break
 		}
 	}
 	matched, found := matchingRoute(routes, req.URL.Path)
+	if app.triggerPass(writer, req, current, selectedSite, matched, found) {
+		return
+	}
 	if found {
 		req, finishBodyLog := app.traceRequestBody(req)
 		app.monitor.message(routeHitMessage(req, matched.Path, "开始读取请求体"))
+		plannedAction := "return_json"
+		if matched.ResponseMode == "close" {
+			plannedAction = "close_http1"
+			if req.ProtoMajor == 2 {
+				plannedAction = "reset_http2"
+			}
+		}
+		req = req.WithContext(context.WithValue(req.Context(), requestActionKey{}, plannedAction))
 		app.recordRequest(req)
 		finishBodyLog()
 		if matched.ResponseMode == "close" {
@@ -267,7 +299,7 @@ func (app *application) publicSite(writer http.ResponseWriter, req *http.Request
 		app.monitor.message(routeHitMessage(req, matched.Path, action))
 		return
 	}
-	http.NotFound(writer, req)
+	notFoundAfterBody(writer, req)
 }
 
 func (app *application) admin(writer http.ResponseWriter, req *http.Request) {
@@ -712,7 +744,11 @@ func main() {
 			log.Fatal(err)
 		}
 		go func() {
-			log.Fatal(server.ServeTLS(listener, "", ""))
+			if endpoint.port == app.sitePort {
+				log.Fatal(app.serveBusiness(server, listener))
+			} else {
+				log.Fatal(server.ServeTLS(listener, "", ""))
+			}
 		}()
 	}
 	for range 2 {

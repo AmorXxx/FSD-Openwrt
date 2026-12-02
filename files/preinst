@@ -15,7 +15,7 @@ for candidate in /lib/apk/packages/luci-app-fsd.list /usr/lib/opkg/info/luci-app
 	if [ -f "$candidate" ]; then inventory=$candidate; break; fi
 done
 [ -n "$inventory" ] || exit 0
-previous_service=$(sed -n '\|^/etc/init.d/[^/]*$|p' "$inventory")
+previous_service=$(sed -n '\|^/etc/init.d/packet-capture$|d; \|^/etc/init.d/[^/]*$|p' "$inventory")
 [ -n "$previous_service" ] || exit 0
 [ "$previous_service" != /etc/init.d/fsd-service ] || exit 0
 [ "$(printf '%s\n' "$previous_service" | wc -l)" -eq 1 ] || { echo 'Ambiguous FSD service inventory' >&2; exit 1; }

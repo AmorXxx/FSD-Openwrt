@@ -111,10 +111,29 @@ return baseclass.extend({
 		});
 		var addSite = action(_('添加 HTTPS 站点'), function() { add(siteList, siteRow({domain:'',cert:'',key:''}),16,_('最多可添加 16 个 HTTPS 站点')); });
 
+        function passNumber(row,selector) {
+            var value=row.querySelector(selector).value.trim();
+            if(!/^[0-9]+$/.test(value)||!Number.isSafeInteger(Number(value))) throw new Error(_('透传时间和连接名额必须是整数'));
+            return Number(value);
+        }
+        function passLines(row,selector) { return row.querySelector(selector).value.split(/\r?\n/).map(function(v){return v.trim();}).filter(Boolean); }
         function siteRow(site) {
             var row=E('div',{'class':'fsd-site-card'});
             var clientCert=E('input',{'type':'checkbox','class':'fsd-site-client-cert'});
             clientCert.checked=!!site.request_client_cert;
+            var pass=site.tls_passthrough||{};
+            var passEnabled=E('input',{'type':'checkbox','class':'fsd-pass-enabled'});passEnabled.checked=!!pass.enabled;
+            var passFields=E('details',{'class':'fsd-pass-settings'},[
+                E('summary',{},_('临时 TLS 透传')),
+                field(_('启用临时透传'),passEnabled),
+                field(_('接管窗口（毫秒）'),input('fsd-pass-window',String(pass.window_ms||1000),'1000')),
+                field(_('每次触发的连接名额'),input('fsd-pass-count',String(pass.max_connections||1),'1')),
+                field(_('连接空闲超时（毫秒）'),input('fsd-pass-idle',String(pass.idle_timeout_ms||15000),'15000')),
+                field(_('连接最长存活（毫秒）'),input('fsd-pass-life',String(pass.max_lifetime_ms||120000),'120000')),
+                field(_('触发路径（每行一条，不含查询参数）'),input('fsd-pass-paths',(pass.trigger_paths||[]).join('\n'),'/api/*/token',true)),
+                field(_('窗口内阻断 SNI（每行一条）'),input('fsd-pass-block',(pass.block_sni||[]).join('\n'),'blocked.example.com',true)),
+                E('p',{},_('仅检查进入 FSD 的新连接。窗口按客户端 IP 和 SNI 隔离；透传整个连接，无法按请求路径再次筛选。已接管连接不因窗口到期而断开。精确本地接口优先，触发规则优先于通配接口；触发会结束当前连接并依赖客户端重试。'))
+            ]);
             originalSites.set(row,site.domain||'');
             var routes=E('div',{'class':'fsd-form-list fsd-site-routes'});
             var addRoute=action(_('添加此站点接口'),function(){
@@ -125,6 +144,7 @@ return baseclass.extend({
                 field(_('证书链文件路径'),input('fsd-site-cert',site.cert||'','/etc/fsd/certs/fullchain.pem')),
                 field(_('私钥文件路径'),input('fsd-site-key',site.key||'','/etc/fsd/certs/privkey.pem')),
                 field(_('请求客户端证书（可选，不验证信任链）'),clientCert),
+                passFields,
                 E('p',{},_('默认关闭。开启后客户端不提供证书也可握手；提供证书时仍须证明持有对应私钥。客户端仍会校验服务器证书。仅对新 TLS 连接生效。')),
                 E('div',{'class':'fsd-form-heading'},[E('h4',{},_('此站点的 HTTPS JSON 接口')),addRoute]),
                 E('p',{},_('接口仅对该站点生效。未匹配路径返回 404；空列表不响应任何 JSON 接口。精确站点未命中接口时不会回退到通配站点。')),
@@ -243,6 +263,12 @@ return baseclass.extend({
  cert:row.querySelector('.fsd-site-cert').value.trim(),
  key:row.querySelector('.fsd-site-key').value.trim(),
  request_client_cert:row.querySelector('.fsd-site-client-cert').checked,
+ tls_passthrough:{
+ enabled:row.querySelector('.fsd-pass-enabled').checked,
+ window_ms:passNumber(row,'.fsd-pass-window'),max_connections:passNumber(row,'.fsd-pass-count'),
+ idle_timeout_ms:passNumber(row,'.fsd-pass-idle'),max_lifetime_ms:passNumber(row,'.fsd-pass-life'),
+ trigger_paths:passLines(row,'.fsd-pass-paths'),block_sni:passLines(row,'.fsd-pass-block')
+ },
  source:originalSites.get(row)||'',
  h2_routes:Array.from(row.querySelector('.fsd-site-routes').children,readRoute)
  };})

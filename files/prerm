@@ -8,3 +8,7 @@ if [ -f /etc/fsd-package/active ]; then
 fi
 /etc/init.d/fsd-service stop || true
 /etc/init.d/fsd-service disable || true
+
+/etc/init.d/packet-capture stop || true
+/etc/init.d/packet-capture disable || true
+# Configuration, credentials and pending segments are deliberately retained.

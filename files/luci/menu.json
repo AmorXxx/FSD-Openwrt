@@ -3,8 +3,7 @@
     "title": "FSD",
     "order": 45,
     "action": {
-      "type": "view",
-      "path": "fsd/overview-v17"
+      "type": "firstchild"
     },
     "depends": {
       "acl": [
@@ -12,12 +11,38 @@
       ]
     }
   },
-  "admin/services/fsd-logging": {
-    "title": "FSD 日志记录",
-    "order": 46,
+  "admin/services/fsd/overview": {
+    "title": "业务配置与监控",
+    "order": 10,
     "action": {
       "type": "view",
-      "path": "fsd/logging-v2"
+      "path": "fsd/overview-v19"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-fsd"
+      ]
+    }
+  },
+  "admin/services/fsd/logging": {
+    "title": "请求日志",
+    "order": 20,
+    "action": {
+      "type": "view",
+      "path": "fsd/logging-v4"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-fsd"
+      ]
+    }
+  },
+  "admin/services/fsd/capture": {
+    "title": "抓包管理",
+    "order": 30,
+    "action": {
+      "type": "view",
+      "path": "fsd/capture-v2"
     },
     "depends": {
       "acl": [

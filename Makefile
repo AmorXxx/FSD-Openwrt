@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-fsd
-PKG_VERSION:=1.7.22
+PKG_VERSION:=1.8.2
 PKG_RELEASE:=1
 PKG_LICENSE:=LicenseRef-Unspecified
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
@@ -13,7 +13,7 @@ define Package/luci-app-fsd
   CATEGORY:=LuCI
   SUBMENU:=3. Applications
   TITLE:=FSD DNS and HTTPS JSON service
-  DEPENDS:=@aarch64 +firewall4 +nftables +dnsmasq +uhttpd +uhttpd-mod-ubus +luci-ssl +rpcd +rpcd-mod-iwinfo +curl +ca-bundle +iw +conntrack
+  DEPENDS:=@aarch64 +firewall4 +nftables +dnsmasq +uhttpd +uhttpd-mod-ubus +luci-ssl +rpcd +rpcd-mod-iwinfo +curl +ca-bundle +iw +conntrack +tcpdump +openssh-sftp-client +openssh-client
 endef
 
 define Package/luci-app-fsd/description
@@ -25,6 +25,7 @@ define Build/Prepare
 	mkdir -p $(PKG_BUILD_DIR)
 	$(CP) ./files $(PKG_BUILD_DIR)/
 	$(CP) ./dist/fsd-service-linux-arm64 $(PKG_BUILD_DIR)/fsd-service
+	$(CP) ./dist/packet-capture-linux-arm64 $(PKG_BUILD_DIR)/packet-capture
 endef
 define Build/Compile
 endef
@@ -33,12 +34,20 @@ define Package/luci-app-fsd/conffiles
 /etc/config/fsd
 /etc/fsd/
 /etc/fsd-package/
+/etc/packet-capture/
 /etc/nftables.d/45-fsd-forward-guard.nft
 endef
 
 define Package/luci-app-fsd/install
 	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/config $(1)/usr/share/fsd
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/fsd-service $(1)/usr/sbin/fsd-service
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/packet-capture $(1)/usr/sbin/packet-capture
+	$(INSTALL_BIN) ./capture/files/service $(1)/etc/init.d/packet-capture
+	$(INSTALL_DIR) $(1)/usr/libexec/packet-capture $(1)/usr/libexec/rpcd $(1)/www/luci-static/resources/view/fsd
+	$(INSTALL_BIN) ./capture/files/ssh-client $(1)/usr/libexec/packet-capture/ssh-client
+	$(INSTALL_BIN) ./capture/files/rpcd $(1)/usr/libexec/rpcd/packet_capture
+	$(INSTALL_DATA) ./capture/files/luci/overview.js $(1)/www/luci-static/resources/view/fsd/capture-v2.js
+	$(INSTALL_DATA) ./capture/files/luci/overview.css $(1)/www/luci-static/resources/view/fsd/capture.css
 	$(INSTALL_BIN) ./files/fsd-setup $(1)/usr/sbin/fsd-setup
 	$(INSTALL_BIN) ./files/fsd-service.init $(1)/etc/init.d/fsd-service
 	$(INSTALL_CONF) ./files/fsd.config $(1)/etc/config/fsd
@@ -49,9 +58,9 @@ define Package/luci-app-fsd/install
 	$(INSTALL_DATA) ./files/luci/acl.json $(1)/usr/share/rpcd/acl.d/luci-app-fsd.json
 	$(INSTALL_BIN) ./files/luci/rpcd-fsd $(1)/usr/libexec/rpcd/fsd
 	$(INSTALL_DIR) $(1)/www/luci-static/resources/view/fsd
-	$(INSTALL_DATA) ./files/luci/logging.js $(1)/www/luci-static/resources/view/fsd/logging-v2.js
-	$(INSTALL_DATA) ./files/luci/overview.js $(1)/www/luci-static/resources/view/fsd/overview-v17.js
-	$(INSTALL_DATA) ./files/luci/config-editor.js $(1)/www/luci-static/resources/view/fsd/config-editor-v14.js
+	$(INSTALL_DATA) ./files/luci/logging.js $(1)/www/luci-static/resources/view/fsd/logging-v4.js
+	$(INSTALL_DATA) ./files/luci/overview.js $(1)/www/luci-static/resources/view/fsd/overview-v19.js
+	$(INSTALL_DATA) ./files/luci/config-editor.js $(1)/www/luci-static/resources/view/fsd/config-editor-v15.js
 	$(INSTALL_DATA) ./files/luci/overview.css $(1)/www/luci-static/resources/view/fsd/overview.css
 	$(INSTALL_DIR) $(1)/usr/share/fsd/hooks
 	$(INSTALL_BIN) ./files/postinst ./files/prerm ./files/postrm $(1)/usr/share/fsd/hooks/
@@ -77,7 +86,7 @@ for candidate in /lib/apk/packages/luci-app-fsd.list /usr/lib/opkg/info/luci-app
 	if [ -f "$$candidate" ]; then inventory=$$candidate; break; fi
 done
 [ -n "$$inventory" ] || exit 0
-previous_service=$$(sed -n '\|^/etc/init.d/[^/]*$$|p' "$$inventory")
+previous_service=$$(sed -n '\|^/etc/init.d/packet-capture$$|d; \|^/etc/init.d/[^/]*$$|p' "$$inventory")
 [ -n "$$previous_service" ] || exit 0
 [ "$$previous_service" != /etc/init.d/fsd-service ] || exit 0
 [ "$$(printf '%s\n' "$$previous_service" | wc -l)" -eq 1 ] || { echo 'Ambiguous FSD service inventory' >&2; exit 1; }

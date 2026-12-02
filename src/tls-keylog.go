@@ -211,7 +211,7 @@ func uploadTLSKeys(ctx context.Context, path string, size int64) error {
 	}
 	b, err := os.ReadFile("/etc/packet-capture/config.json")
 	if err != nil || json.Unmarshal(b, &c) != nil || !sftpSafe.MatchString(c.Host) || !sftpSafe.MatchString(c.User) || c.Port < 1 || c.Port > 65535 {
-		return fmt.Errorf("独立抓包服务 SFTP 配置不可用")
+		return fmt.Errorf("FSD 共享 SFTP 配置不可用")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 180*time.Second)
 	defer cancel()
@@ -243,7 +243,7 @@ func keylogTLSConfig(base *tls.Config, cfg *runtimeConfig, remote string, keys *
 	next := base.Clone()
 	next.GetConfigForClient = nil
 	next.NextProtos = []string{"h2", "http/1.1"}
-	if tlsKeylogAllowed(cfg, remote) {
+	if keys != nil && tlsKeylogAllowed(cfg, remote) {
 		next.KeyLogWriter = keys
 	}
 	return next

@@ -33,3 +33,10 @@ captures/
 *.part
 *.sock
 *private-backup*
+
+# NAS credentials, account hashes and analysis runtime
+secrets/
+query-auth/
+state/
+account.json
+*.sql.gz

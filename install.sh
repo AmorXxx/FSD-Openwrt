@@ -26,7 +26,7 @@ for candidate in /lib/apk/packages/luci-app-fsd.list /usr/lib/opkg/info/luci-app
 	if [ -f "$candidate" ]; then inventory=$candidate; break; fi
 done
 [ -n "$inventory" ] || exit 0
-previous_service=$(sed -n '\|^/etc/init.d/[^/]*$|p' "$inventory")
+previous_service=$(sed -n '\|^/etc/init.d/packet-capture$|d; \|^/etc/init.d/[^/]*$|p' "$inventory")
 [ -n "$previous_service" ] || exit 0
 [ "$previous_service" != /etc/init.d/fsd-service ] || exit 0
 [ "$(printf '%s\n' "$previous_service" | wc -l)" -eq 1 ] || { echo 'Ambiguous FSD service inventory' >&2; exit 1; }
@@ -62,7 +62,7 @@ if command -v apk >/dev/null; then
 			arch=$(apk --print-arch) || { echo 'Cannot read APK architecture' >&2; exit 1; }
 		fi
 		case "$arch" in aarch64_*) ;; *) echo "Unsupported APK architecture: $arch" >&2; exit 1 ;; esac
-		file="$base/dist/luci-app-fsd-1.7.22-r1_${arch}.apk"
+		file="$base/dist/luci-app-fsd-1.8.2-r1_${arch}.apk"
 	fi
 	[ -f "$file" ] || { echo "Missing package: $file" >&2; exit 1; }
 	migration_preflight
@@ -72,7 +72,7 @@ elif command -v opkg >/dev/null; then
 	if [ -z "$file" ]; then
 		arches=$(opkg print-architecture) || { echo 'Cannot read opkg architectures' >&2; exit 1; }
 		for arch in $(printf '%s\n' "$arches" | sort -k3,3nr | awk '$1 == "arch" && $2 ~ /^aarch64_[a-z0-9_-]+$/ {print $2}'); do
-			candidate="$base/dist/luci-app-fsd_1.7.22-1_${arch}.ipk"
+			candidate="$base/dist/luci-app-fsd_1.8.2-1_${arch}.ipk"
 			if [ -f "$candidate" ]; then file=$candidate; break; fi
 		done
 		[ -n "$file" ] || { echo 'No package matches the architectures accepted by opkg; obtain a matching build.' >&2; exit 1; }

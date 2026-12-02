@@ -14,10 +14,10 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = 'luci-app-fsd'
-VERSION = '1.7.22'
+VERSION = '1.8.2'
 DEFAULT_ARCHES = ['aarch64_generic', 'aarch64_cortex-a53']
 DEPS = ['firewall4', 'nftables', 'dnsmasq', 'uhttpd', 'uhttpd-mod-ubus',
-        'luci-ssl', 'rpcd', 'rpcd-mod-iwinfo', 'curl', 'ca-bundle', 'iw', 'conntrack']
+        'luci-ssl', 'rpcd', 'rpcd-mod-iwinfo', 'curl', 'ca-bundle', 'iw', 'conntrack', 'tcpdump', 'openssh-sftp-client', 'openssh-client']
 IMAGE = 'alpine@sha256:020dfcbaaf4cc1078bf2d9c7ba31a8466e334061dcd2f248001d68f79e52c000'
 
 def put(source, destination, mode=0o644):
@@ -31,24 +31,32 @@ def write(root, name, content, mode=0o644):
     target.write_text(content)
     target.chmod(mode)
 
-def stage(binary):
+def stage(binary, capture_binary):
     root = ROOT / 'build/root'
     if root.exists(): shutil.rmtree(root)
     root.mkdir(parents=True)
     files = ROOT / 'files'
     put(binary, root / 'usr/sbin/fsd-service', 0o755)
+    put(capture_binary, root / 'usr/sbin/packet-capture', 0o755)
+    for source, target, mode in [
+        ('service', 'etc/init.d/packet-capture', 0o755),
+        ('ssh-client', 'usr/libexec/packet-capture/ssh-client', 0o755),
+        ('rpcd', 'usr/libexec/rpcd/packet_capture', 0o755),
+        ('luci/overview.js', 'www/luci-static/resources/view/fsd/capture-v2.js', 0o644),
+        ('luci/overview.css', 'www/luci-static/resources/view/fsd/capture.css', 0o644)]:
+        put(ROOT / 'capture/files' / source, root / target, mode)
     put(files / 'fsd-service.init', root / 'etc/init.d/fsd-service', 0o755)
     put(files / 'fsd-setup', root / 'usr/sbin/fsd-setup', 0o755)
     put(files / 'fsd.config', root / 'etc/config/fsd', 0o600)
     for name in ['config.example.yaml', '仅监控.yaml', 'fsd-forward-guard.nft']:
         put(files / name, root / 'usr/share/fsd' / name)
-    for source, target in [('logging.js','logging-v2.js'), ('overview.js','overview-v17.js'), ('config-editor.js','config-editor-v14.js'), ('overview.css','overview.css')]:
+    for source, target in [('logging.js','logging-v4.js'), ('overview.js','overview-v19.js'), ('config-editor.js','config-editor-v15.js'), ('overview.css','overview.css')]:
         put(files / 'luci' / source, root / 'www/luci-static/resources/view/fsd' / target)
     put(files / 'luci/menu.json', root / 'usr/share/luci/menu.d/luci-app-fsd.json')
     put(files / 'luci/acl.json', root / 'usr/share/rpcd/acl.d/luci-app-fsd.json')
     put(files / 'luci/rpcd-fsd', root / 'usr/libexec/rpcd/fsd', 0o755)
     write(root, 'usr/share/fsd/package-version', VERSION + '-r1\n')
-    write(root, 'lib/upgrade/keep.d/luci-app-fsd', '/etc/config/fsd\n/etc/fsd/\n/etc/fsd-package/\n/etc/nftables.d/45-fsd-forward-guard.nft\n')
+    write(root, 'lib/upgrade/keep.d/luci-app-fsd', '/etc/config/fsd\n/etc/fsd/\n/etc/fsd-package/\n/etc/packet-capture/\n/etc/nftables.d/45-fsd-forward-guard.nft\n')
     if (ROOT / 'THIRD_PARTY_LICENSES').exists():
         shutil.copytree(ROOT / 'THIRD_PARTY_LICENSES', root / 'usr/share/licenses/luci-app-fsd')
     for directory in root.rglob('*'):
@@ -129,9 +137,12 @@ def main():
     header = binary.read_bytes()[:20]
     if header[:4] != b'\x7fELF' or header[4:6] != b'\x02\x01' or header[18:20] != b'\xb7\x00':
         raise SystemExit('Expected a little-endian Linux ARM64 ELF executable')
+    capture_binary = ROOT/'dist/packet-capture-linux-arm64'
+    env = dict(os.environ, CGO_ENABLED='0', GOOS='linux', GOARCH='arm64', GOTOOLCHAIN='local')
+    subprocess.run([args.go,'build','-buildvcs=false','-trimpath','-ldflags=-s -w','-o',str(capture_binary),'.'],cwd=ROOT/'capture/src',env=env,check=True)
     packages = []
     for arch in arches:
-        root = stage(binary)
+        root = stage(binary, capture_binary)
         packages.extend([ipk(root, arch), apk(root, arch)])
     manifest = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in packages}
     (ROOT/'dist/SHA256SUMS').write_text(''.join(f'{sha}  {name}\n' for name,sha in manifest.items()))

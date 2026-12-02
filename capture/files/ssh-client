@@ -1,0 +1,8 @@
+#!/bin/sh
+# Preserve existing Dropbear-format keys; new installations may use OpenSSH PEM.
+key=/etc/packet-capture/id_sftp
+if grep -q '^-----BEGIN ' "$key"; then
+ exec /usr/bin/ssh -oServerAliveInterval=15 -oServerAliveCountMax=6 -i "$key" -oBatchMode=yes -oStrictHostKeyChecking=yes "$@"
+fi
+[ -x /usr/bin/dbclient ] || { echo 'Dropbear-format SFTP key requires dbclient' >&2; exit 1; }
+exec /usr/bin/dbclient -K 15 -I 90 -i "$key" -oBatchMode=yes -oStrictHostKeyChecking=yes "$@"

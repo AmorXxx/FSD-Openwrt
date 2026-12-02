@@ -62,8 +62,11 @@ preflight() {
 	for cfg in fsd network wireless dhcp firewall uhttpd; do changed "$cfg"; done
 	[ "$(uci -q get network.lan.device)" = br-lan ] || fail 'LAN must use br-lan'
 	[ "$(uci -q get network.lan.proto)" = static ] || fail 'LAN must have a static address'
-	prefix="$(ip -4 addr show dev br-lan | awk '$1 == "inet" {print $2}')"
-	case "$prefix" in ''|*[!0-9./]*|*/*/*) fail 'br-lan must have exactly one IPv4 prefix';; esac
+	# Prefer the configured LAN address; management /32 aliases may share br-lan.
+ lan_address="$(uci -q get network.lan.ipaddr || true)"
+ lan_address=${lan_address%/*}
+ prefix="$(ip -4 addr show dev br-lan | awk -v address="$lan_address" '$1 == "inet" {split($2, parts, "/"); if (address == "" || parts[1] == address) print $2}')"
+	case "$prefix" in ''|*[!0-9./]*|*/*/*) fail 'br-lan must have exactly one matching LAN IPv4 prefix';; esac
 	address=${prefix%/*}
 	ap="$(uci -q get fsd.main.ap_section)"
 	modem="$(uci -q get fsd.main.modem_interface)"

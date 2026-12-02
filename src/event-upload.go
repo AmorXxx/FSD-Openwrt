@@ -25,28 +25,36 @@ const eventMetadataBudget int64 = 65536
 const eventQueueLimit int64 = 64 * 1024 * 1024
 
 type uploadSettings struct {
-	TLSKeylog bool   `json:"tls_keylog"`
-	Enabled   bool   `json:"enabled"`
-	LocalCSV  *bool  `json:"local_csv,omitempty"`
-	Endpoint  string `json:"endpoint"`
-	DeviceID  string `json:"device_id"`
-	TokenFile string `json:"token_file"`
-	CAFile    string `json:"ca_file,omitempty"`
+	IncludeRequestBody bool   `json:"include_request_body"`
+	TLSKeylog          bool   `json:"tls_keylog"`
+	Enabled            bool   `json:"enabled"`
+	LocalCSV           *bool  `json:"local_csv,omitempty"`
+	Endpoint           string `json:"endpoint"`
+	DeviceID           string `json:"device_id"`
+	TokenFile          string `json:"token_file"`
+	CAFile             string `json:"ca_file,omitempty"`
 }
+type requestActionKey struct{}
+
 type requestEvent struct {
-	ID         string `json:"event_id"`
-	DeviceID   string `json:"device_id"`
-	Time       string `json:"event_time"`
-	Success    string `json:"success"`
-	SourceIP   string `json:"source_ip"`
-	SourcePort int    `json:"source_port,omitempty"`
-	Domain     string `json:"domain,omitempty"`
-	SNI        string `json:"sni,omitempty"`
-	Method     string `json:"request_method,omitempty"`
-	Path       string `json:"request_path,omitempty"`
-	Error      string `json:"error,omitempty"`
-	chunks     [][]byte
-	cost       int64
+	BodyStored  bool   `json:"body_stored"`
+	BodyBytes   int64  `json:"body_bytes"`
+	EventUnixMS int64  `json:"event_unix_ms"`
+	Destination string `json:"destination,omitempty"`
+	Action      string `json:"planned_action,omitempty"`
+	ID          string `json:"event_id"`
+	DeviceID    string `json:"device_id"`
+	Time        string `json:"event_time"`
+	Success     string `json:"success"`
+	SourceIP    string `json:"source_ip"`
+	SourcePort  int    `json:"source_port,omitempty"`
+	Domain      string `json:"domain,omitempty"`
+	SNI         string `json:"sni,omitempty"`
+	Method      string `json:"request_method,omitempty"`
+	Path        string `json:"request_path,omitempty"`
+	Error       string `json:"error,omitempty"`
+	chunks      [][]byte
+	cost        int64
 }
 type eventUploader struct {
 	mu                      sync.Mutex
@@ -136,7 +144,7 @@ func newRequestEvent(remote string) *requestEvent {
 	id[8] = (id[8] & 63) | 128
 	host, port, _ := net.SplitHostPort(remote)
 	n, _ := strconv.Atoi(port)
-	return &requestEvent{ID: fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:]), Time: systemNow().Format("2006-01-02 15:04:05.000000"), SourceIP: host, SourcePort: n}
+	return &requestEvent{ID: fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:]), EventUnixMS: time.Now().UnixMilli(), Time: systemNow().Format("2006-01-02 15:04:05.000000"), SourceIP: host, SourcePort: n}
 }
 
 // used includes queued, in-flight and currently collected payloads. Never evict
@@ -194,6 +202,11 @@ func (u *eventUploader) record(req *http.Request) {
 	e.Method = req.Method
 	e.Path = req.URL.RequestURI()
 	e.Success = "REQUEST_RECEIVED"
+	e.BodyStored = u.cfg.IncludeRequestBody
+	if local, ok := req.Context().Value(http.LocalAddrContextKey).(net.Addr); ok {
+		e.Destination = local.String()
+	}
+	e.Action, _ = req.Context().Value(requestActionKey{}).(string)
 	if !u.reserve(eventMetadataBudget) {
 		u.drop(0, "memory queue full")
 		if req.Body != nil {
@@ -207,14 +220,17 @@ func (u *eventUploader) record(req *http.Request) {
 		for {
 			n, err := req.Body.Read(chunk)
 			if n > 0 {
-				if !u.reserve(int64(n)) {
-					u.drop(e.cost, "request cannot fit memory queue; event discarded without truncation")
-					e.chunks = nil
-					io.Copy(io.Discard, req.Body)
-					return
+				e.BodyBytes += int64(n)
+				if u.cfg.IncludeRequestBody {
+					if !u.reserve(int64(n)) {
+						u.drop(e.cost, "request cannot fit memory queue; event discarded without truncation")
+						e.chunks = nil
+						io.Copy(io.Discard, req.Body)
+						return
+					}
+					e.cost += int64(n)
+					e.chunks = append(e.chunks, append([]byte(nil), chunk[:n]...))
 				}
-				e.cost += int64(n)
-				e.chunks = append(e.chunks, append([]byte(nil), chunk[:n]...))
 			}
 			if err == io.EOF {
 				break
