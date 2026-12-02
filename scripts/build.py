@@ -14,7 +14,7 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = 'luci-app-fsd'
-VERSION = '1.8.2'
+VERSION = '1.8.3'
 DEFAULT_ARCHES = ['aarch64_generic', 'aarch64_cortex-a53']
 DEPS = ['firewall4', 'nftables', 'dnsmasq', 'uhttpd', 'uhttpd-mod-ubus',
         'luci-ssl', 'rpcd', 'rpcd-mod-iwinfo', 'curl', 'ca-bundle', 'iw', 'conntrack', 'tcpdump', 'openssh-sftp-client', 'openssh-client']
