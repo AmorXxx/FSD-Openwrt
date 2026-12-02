@@ -32,7 +32,7 @@ return view.extend({
   var summary = E('section', {}, [
    E('div', { 'class': 'pc-grid' }, [card('state','抓包状态'), card('captured','累计抓取','PCAP 文件字节数'), card('uploaded','累计上传','仅计已确认并删除本地副本的文件'), card('drops','已知内核丢包','不包含暂停、停机或未覆盖流量')]),
    E('div', { 'class': 'pc-two' }, [E('div', { 'class': 'pc-panel' }, [E('h3', {}, '缓存空间'), cache, E('div', { 'class': 'pc-bar' }, bar), queue]), E('div', { 'class': 'pc-panel' }, [E('h3', {}, 'SFTP 上传'), upload, destination, error])]),
-   E('div', { 'class': 'pc-note' }, '达到配置的单文件大小、目标全部离线或抓包接口断开时封存上传，不按时间上传。缓存满时暂停抓取；暂停期间的漏包数量无法统计。缓存位于内存，设备重启后未上传文件会丢失。停止抓包会封存当前不足设定大小的分段，已缓存文件继续上传。立即上传会封存当前分段并立即处理上传队列；仅切换输出文件，抓包进程持续运行，原抓包开关状态保持不变。'),
+   E('div', { 'class': 'pc-note' }, '达到配置的单文件大小或最长等待时间、目标全部离线或抓包接口断开时封存上传。最长等待时间为 0 时关闭时间条件。缓存满时暂停抓取；暂停期间的漏包数量无法统计。缓存位于内存，设备重启后未上传文件会丢失。停止抓包会封存当前不足设定大小的分段，已缓存文件继续上传。立即上传会封存当前分段并立即处理上传队列；仅切换输出文件，抓包进程持续运行，原抓包开关状态保持不变。'),
    E('h3', {}, '当前生效过滤器'), expression, E('div', { 'class': 'pc-muted', id: 'pc-since' })
   ]);
   var iface = select((initial.interfaces || [settings.interface || 'br-lan']).map(function(s) { return [s,s]; }), settings.interface || 'br-lan');
